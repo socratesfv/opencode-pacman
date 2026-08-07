@@ -36,7 +36,7 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  for ( const row of grid ) for ( const v of row ) if ( v === 2 || v === 4 ) dots++;
 
   return {
     state: 'start',
@@ -46,6 +46,7 @@ function createGame() {
     mode: 'scatter',
     modeTimer: 0,
     dotsEaten: 0,
+    frightenedTimer: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -122,6 +123,13 @@ function movePacman( game ) {
       game.dotsRemaining--;
       game.dotsEaten++;
     }
+    // Comer power pellet -> modo asustado.
+    if ( grid[ p.y ][ p.x ] === POWER_PELLET ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += 50;
+      game.dotsRemaining--;
+      startFrightened( game );
+    }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
   }
@@ -185,10 +193,26 @@ function decideGhost( game, g ) {
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
+  if ( g.state === 'frightened' ) {
+    // Asustado: direccion aleatoria en cada cruce.
+    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    return;
+  }
+
+  if ( g.state === 'eaten' ) {
+    // Comido: volver a la casa.
+    g.dir = chooseToward( choices, g, getHomeTarget( g.kind ) );
+    return;
+  }
+
   const target = g.state === 'scatter'
     ? getScatterTarget( g.kind )
     : getChaseTarget( game, g );
+  g.dir = chooseToward( choices, g, target );
+}
 
+// Mejor direccion entre `choices` para acercarse a `target`.
+function chooseToward( choices, g, target ) {
   let best = choices[ 0 ];
   let bestDist = Infinity;
   for ( const dir of choices ) {
@@ -201,7 +225,13 @@ function decideGhost( game, g ) {
       best = dir;
     }
   }
-  g.dir = best;
+  return best;
+}
+
+// Posicion inicial (casa) de un fantasma por su tipo.
+function getHomeTarget( kind ) {
+  const start = GHOST_STARTS.find( ( s ) => s.kind === kind );
+  return start ? { x: start.x, y: start.y } : { x: 13, y: 14 };
 }
 
 // Dentro de la casa: sube y baja sin salir hasta ser liberado.
@@ -236,6 +266,16 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
+
+    if ( g.state === 'eaten' ) {
+      const home = getHomeTarget( g.kind );
+      if ( g.x === home.x && g.y === home.y ) {
+        g.state = game.mode;
+        g.speed = GHOST_SPEED;
+        g.dir = 'up';
+      }
+    }
+
     decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
@@ -252,15 +292,41 @@ function resetPositions( game ) {
   p.y = PACMAN_START.y;
   p.dir = 'left';
   p.nextDir = null;
+  game.frightenedTimer = 0;
   game.ghosts.forEach( ( g, i ) => {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.state = game.mode;
+    g.speed = GHOST_SPEED;
   } );
 }
 
 function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
+}
+
+// Todos los fantasmas se vuelven comestibles, lentos y dan la vuelta.
+function startFrightened( game ) {
+  game.frightenedTimer = Date.now();
+  game.ghosts.forEach( ( g ) => {
+    if ( g.state === 'eaten' ) return;
+    g.state = 'frightened';
+    g.dir = OPPOSITE[ g.dir ] || 'up';
+    g.speed = GHOST_SPEED / 2;
+  } );
+}
+
+// Al expirar el modo asustado, los fantasmas vuelven a su estado normal.
+function updateFrightened( game ) {
+  if ( game.frightenedTimer === 0 ) return;
+  if ( Date.now() - game.frightenedTimer < FRIGHTENED_DURATION ) return;
+  game.frightenedTimer = 0;
+  game.ghosts.forEach( ( g ) => {
+    if ( g.state !== 'frightened' ) return;
+    g.state = game.mode;
+    g.speed = GHOST_SPEED;
+  } );
 }
 
 // Gestiona el ciclo scatter (7s) / chase (20s) con timestamps absolutos.
@@ -289,12 +355,18 @@ function updateGhostRelease( game ) {
 
 function update( game ) {
   updateGameMode( game );
+  updateFrightened( game );
   movePacman( game );
   updateGhostRelease( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
+    if ( !collides( game.pacman, g ) ) continue;
+    if ( g.state === 'frightened' ) {
+      g.state = 'eaten';
+      g.speed = GHOST_SPEED;
+      game.score += 200;
+    } else if ( g.state !== 'eaten' ) {
       game.lives--;
       if ( game.lives <= 0 ) {
         game.state = 'lost';
