@@ -131,9 +131,52 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+// Esquina objetivo de cada fantasma en modo scatter (clasicas del arcade).
+function getScatterTarget( kind ) {
+  const corners = {
+    blinky: { x: 27, y: 0 },  // esquina superior derecha
+    pinky: { x: 0, y: 0 },    // esquina superior izquierda
+    inky: { x: 27, y: 30 },   // esquina inferior derecha
+    clyde: { x: 0, y: 30 },   // esquina inferior izquierda
+  };
+  return corners[ kind ] || { x: 27, y: 0 };
+}
+
+// Objetivo de persecucion segun el algoritmo clasico de cada fantasma.
+function getChaseTarget( game, g ) {
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+  const d = DIRS[ p.dir ] || { x: 0, y: 0 };
+
+  switch ( g.kind ) {
+    case 'blinky':
+      // Persigue la posicion actual de Pac-Man.
+      return { x: px, y: py };
+    case 'pinky':
+      // Persigue 4 tiles por delante de la direccion de Pac-Man.
+      return { x: px + d.x * 4, y: py + d.y * 4 };
+    case 'inky': {
+      // Punto a 2 tiles de Pac-Man, proyectado a traves de Blinky.
+      const blinky = game.ghosts.find( ( gh ) => gh.kind === 'blinky' );
+      const midX = px + d.x * 2;
+      const midY = py + d.y * 2;
+      const bx = blinky ? blinky.x : 0;
+      const by = blinky ? blinky.y : 0;
+      return { x: midX * 2 - bx, y: midY * 2 - by };
+    }
+    case 'clyde':
+      // Lejos (>8 tiles) persigue; cerca huye a su esquina.
+      return Math.hypot( g.x - px, g.y - py ) > 8
+        ? { x: px, y: py }
+        : getScatterTarget( g.kind );
+    default:
+      return { x: px, y: py };
+  }
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
-  const p = game.pacman;
 
   const options = Object.keys( DIRS ).filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
@@ -141,25 +184,23 @@ function decideGhost( game, g ) {
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
+  const target = g.state === 'scatter'
+    ? getScatterTarget( g.kind )
+    : getChaseTarget( game, g );
+
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const nx = g.x + d.x;
+    const ny = g.y + d.y;
+    const dist = Math.abs( nx - target.x ) + Math.abs( ny - target.y );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
     }
-    g.dir = best;
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
   }
+  g.dir = best;
 }
 
 function moveGhost( game, g ) {
