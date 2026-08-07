@@ -79,6 +79,21 @@ function drawDots( ctx, grid ) {
   }
 }
 
+// Power pellets (valor 4): circulos grandes que pulsan con el frame.
+function drawPowerPellets( ctx, grid, frame ) {
+  ctx.fillStyle = DOT_COLOR;
+  for ( let y = 0; y < grid.length; y++ ) {
+    for ( let x = 0; x < grid[ 0 ].length; x++ ) {
+      if ( grid[ y ][ x ] !== 4 ) continue;
+      const { cx, cy } = cellCenter( x, y );
+      const r = 4.5 + Math.sin( frame * 0.2 ) * 1.5;
+      ctx.beginPath();
+      ctx.arc( cx, cy, r, 0, Math.PI * 2 );
+      ctx.fill();
+    }
+  }
+}
+
 function drawPacman( ctx, p, frame ) {
   const { cx, cy } = cellCenter( p.x, p.y );
   let rot = 0;
@@ -98,40 +113,62 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
-function drawGhost( ctx, g, color ) {
-  const { cx, cy } = cellCenter( g.x, g.y );
-  const r = TILE / 2 - 1;
-  const top = cy - r;
-  const bottom = cy + r;
-  const left = cx - r;
-  const right = cx + r;
-
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
-  ctx.lineTo( right, bottom );
-  // falda ondulada (3 picos)
-  ctx.lineTo( right - r * 0.66, bottom - 4 );
-  ctx.lineTo( cx, bottom );
-  ctx.lineTo( left + r * 0.66, bottom - 4 );
-  ctx.lineTo( left, bottom );
-  ctx.closePath();
-  ctx.fill();
-
-  // ojos mirando segun direccion
-  const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
-  const ex = dir.x * 1.6;
-  const ey = dir.y * 1.6;
+function drawEyes( ctx, cx, cy, dir, withPupils ) {
+  const d = DIRS[ dir ] || { x: 0, y: 0 };
+  const ex = d.x * 1.6;
+  const ey = d.y * 1.6;
   for ( const off of [ -3.5, 3.5 ] ) {
     ctx.fillStyle = '#fff';
     ctx.beginPath();
     ctx.arc( cx + off, cy - 1, 3, 0, Math.PI * 2 );
     ctx.fill();
-    ctx.fillStyle = '#0000bb';
-    ctx.beginPath();
-    ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
-    ctx.fill();
+    if ( withPupils ) {
+      ctx.fillStyle = '#0000bb';
+      ctx.beginPath();
+      ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
+      ctx.fill();
+    }
   }
+}
+
+function drawGhostBody( ctx, cx, cy, r, color, frightened ) {
+  const bottom = cy + r;
+  const left = cx - r;
+  const right = cx + r;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
+  ctx.lineTo( right, bottom );
+  if ( frightened ) {
+    // falda con muesca doble (aspecto clasico asustado)
+    ctx.lineTo( right - r * 0.66, bottom - 3 );
+    ctx.lineTo( cx, bottom );
+    ctx.lineTo( left + r * 0.66, bottom - 3 );
+  } else {
+    // falda ondulada (3 picos)
+    ctx.lineTo( right - r * 0.66, bottom - 4 );
+    ctx.lineTo( cx, bottom );
+    ctx.lineTo( left + r * 0.66, bottom - 4 );
+  }
+  ctx.lineTo( left, bottom );
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawGhost( ctx, g ) {
+  const { cx, cy } = cellCenter( g.x, g.y );
+  const r = TILE / 2 - 1;
+
+  if ( g.state === 'eaten' ) {
+    // Comido: solo ojos volviendo a casa.
+    drawEyes( ctx, cx, cy, g.dir, true );
+    return;
+  }
+
+  const frightened = g.state === 'frightened';
+  const color = frightened ? FRIGHTENED_COLOR : ( GHOST_COLORS[ g.kind ] || '#ff0000' );
+  drawGhostBody( ctx, cx, cy, r, color, frightened );
+  drawEyes( ctx, cx, cy, g.dir, !frightened );
 }
 
 function drawHUD( ctx, game, W ) {
@@ -144,7 +181,14 @@ function drawHUD( ctx, game, W ) {
   ctx.fillText( 'VIDAS ' + game.lives, W * TILE - 8, 4 );
 }
 
-const GHOST_COLORS = [ '#ff0000', '#00ffff', '#ffb8ff', '#ffb852' ];
+// Colores clasicos por tipo de fantasma (indexados por kind).
+const GHOST_COLORS = {
+  blinky: '#ff0000', // rojo
+  pinky: '#ffb8ff',  // rosa
+  inky: '#00ffff',   // cian
+  clyde: '#ffb852',  // naranja
+};
+const FRIGHTENED_COLOR = '#2121de'; // azul cuando estan asustados
 
 function draw( ctx, game, frame ) {
   const grid = game.grid;
@@ -157,8 +201,9 @@ function draw( ctx, game, frame ) {
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
+  drawPowerPellets( ctx, grid, frame );
   drawPacman( ctx, game.pacman, frame );
-  game.ghosts.forEach( ( g, i ) => drawGhost( ctx, g, GHOST_COLORS[ i ] || '#ff0000' ) );
+  game.ghosts.forEach( ( g ) => drawGhost( ctx, g ) );
   drawHUD( ctx, game, W );
 }
 
