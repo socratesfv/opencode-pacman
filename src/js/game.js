@@ -268,7 +268,9 @@ function moveGhost( game, g ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
-  if ( !g.released ) {
+  // Aun dentro de la casa (no liberado o sin salir): movimiento interno.
+  // Al pasar la fila 11 (fuera del pen), usa el laberinto normal.
+  if ( !g.released || g.y > 11 ) {
     moveGhostInHouse( game, g );
     return;
   }
