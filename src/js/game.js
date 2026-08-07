@@ -235,18 +235,28 @@ function getHomeTarget( kind ) {
 }
 
 // Dentro de la casa: sube y baja sin salir hasta ser liberado.
+// Los fantasmas liberados caminan hasta la columna de la puerta (13-14)
+// y suben a traves de ella.
 function moveGhostInHouse( game, g ) {
   const grid = game.grid;
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
-    const upTile = grid[ g.y - 1 ] ? grid[ g.y - 1 ][ g.x ] : 1;
-    const downTile = grid[ g.y + 1 ] ? grid[ g.y + 1 ][ g.x ] : 1;
-    // Bajo la puerta (o techo): dar la vuelta hacia abajo.
-    if ( upTile === 3 || upTile === 1 ) g.dir = 'down';
-    // Fondo de la casa: dar la vuelta hacia arriba.
-    else if ( downTile === 1 ) g.dir = 'up';
+
+    if ( g.released ) {
+      // Liberado: dirigirse a la puerta y subir por ella.
+      if ( g.x < 13 ) g.dir = 'right';
+      else if ( g.x > 14 ) g.dir = 'left';
+      else g.dir = 'up';
+    } else {
+      const upTile = grid[ g.y - 1 ] ? grid[ g.y - 1 ][ g.x ] : 1;
+      const downTile = grid[ g.y + 1 ] ? grid[ g.y + 1 ][ g.x ] : 1;
+      // Bajo la puerta (o techo): dar la vuelta hacia abajo.
+      if ( upTile === 3 || upTile === 1 ) g.dir = 'down';
+      // Fondo de la casa: dar la vuelta hacia arriba.
+      else if ( downTile === 1 ) g.dir = 'up';
+    }
   }
 
   const d = DIRS[ g.dir ];
