@@ -120,6 +120,7 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+      game.dotsEaten++;
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -203,9 +204,34 @@ function decideGhost( game, g ) {
   g.dir = best;
 }
 
+// Dentro de la casa: sube y baja sin salir hasta ser liberado.
+function moveGhostInHouse( game, g ) {
+  const grid = game.grid;
+
+  if ( aligned( g.x ) && aligned( g.y ) ) {
+    g.x = Math.round( g.x );
+    g.y = Math.round( g.y );
+    const upTile = grid[ g.y - 1 ] ? grid[ g.y - 1 ][ g.x ] : 1;
+    const downTile = grid[ g.y + 1 ] ? grid[ g.y + 1 ][ g.x ] : 1;
+    // Bajo la puerta (o techo): dar la vuelta hacia abajo.
+    if ( upTile === 3 || upTile === 1 ) g.dir = 'down';
+    // Fondo de la casa: dar la vuelta hacia arriba.
+    else if ( downTile === 1 ) g.dir = 'up';
+  }
+
+  const d = DIRS[ g.dir ];
+  g.x += d.x * g.speed;
+  g.y += d.y * g.speed;
+}
+
 function moveGhost( game, g ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
+
+  if ( !g.released ) {
+    moveGhostInHouse( game, g );
+    return;
+  }
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
@@ -237,8 +263,34 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
+// Gestiona el ciclo scatter (7s) / chase (20s) con timestamps absolutos.
+function updateGameMode( game ) {
+  if ( game.modeTimer === 0 ) game.modeTimer = Date.now();
+  const elapsed = Date.now() - game.modeTimer;
+  const duration = game.mode === 'scatter' ? SCATTER_DURATION : CHASE_DURATION;
+  if ( elapsed < duration ) return;
+
+  game.mode = game.mode === 'scatter' ? 'chase' : 'scatter';
+  game.modeTimer = Date.now();
+  game.ghosts.forEach( ( g ) => {
+    if ( g.state === 'scatter' || g.state === 'chase' ) g.state = game.mode;
+  } );
+}
+
+// Un fantasma sale de la casa cuando se comen suficientes puntos.
+function updateGhostRelease( game ) {
+  game.ghosts.forEach( ( g ) => {
+    g.dotsEaten = game.dotsEaten;
+    if ( !g.released && game.dotsEaten >= GHOST_RELEASE_DOTS[ g.kind ] ) {
+      g.released = true;
+    }
+  } );
+}
+
 function update( game ) {
+  updateGameMode( game );
   movePacman( game );
+  updateGhostRelease( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
   for ( const g of game.ghosts ) {
