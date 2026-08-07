@@ -23,9 +23,10 @@ document.addEventListener( 'keydown', ( e ) => {
   if ( game.state === 'playing' ) game.pacman.nextDir = dir;
 } );
 
-function showOverlay( title, cls, btnLabel ) {
+function showOverlay( title, cls, btnLabel, info ) {
   overlay.innerHTML =
     '<h1' + ( cls ? ' class="' + cls + '"' : '' ) + '>' + title + '</h1>' +
+    ( info ? '<p>' + info + '</p>' : '' ) +
     '<button id="action-btn">' + btnLabel + '</button>';
   overlay.classList.add( 'show' );
   document.getElementById( 'action-btn' ).addEventListener( 'click', startGame );
@@ -43,7 +44,7 @@ function loop() {
   frame++;
   if ( game.state === 'playing' ) {
     update( game );
-    if ( game.state === 'won' ) showOverlay( 'GANASTE', 'win', 'Reiniciar' );
+    if ( game.state === 'won' ) showOverlay( 'GANASTE', 'win', 'Reiniciar', 'Vidas restantes: ' + game.lives );
     else if ( game.state === 'lost' ) showOverlay( 'PERDISTE', 'lose', 'Reiniciar' );
   }
   draw( ctx, game, frame );
